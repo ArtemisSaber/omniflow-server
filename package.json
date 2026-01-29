@@ -14,12 +14,8 @@
     "test:coverage": "vitest run --coverage",
     "test:related": "vitest related --run",
     "type-check": "tsc --noEmit -p tsconfig.json",
-    "lint-staged": "lint-staged",
-    "pre-commit": "npm run type-check && npm run test:coverage && npm run lint-staged",
+    "pre-commit": "npm run type-check && npm run test:coverage",
     "prepare": "husky"
-  },
-  "lint-staged": {
-    "**/*.ts": "npm run test:related"
   },
   "keywords": [],
   "author": "",

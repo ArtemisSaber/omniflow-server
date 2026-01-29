@@ -14,6 +14,15 @@ router.get('/health', (req, res) => {
 });
 
 /**
+ * Helper to resolve existing path, preferring .js over .ts.
+ */
+export const resolvePath = (tsPath: string, jsPath: string) => {
+  if (fs.existsSync(jsPath)) return jsPath;
+  if (fs.existsSync(tsPath)) return tsPath;
+  return null;
+};
+
+/**
  * Dynamically loads and mounts modules from the src/modules directory.
  */
 export const loadModules = async () => {
@@ -30,12 +39,6 @@ export const loadModules = async () => {
     let coreRouter: any = null;
     let customRouter: any = null;
 
-    // Helper to resolve existing path
-    const resolvePath = (tsPath: string, jsPath: string) => {
-      if (fs.existsSync(jsPath)) return jsPath;
-      if (fs.existsSync(tsPath)) return tsPath;
-      return null;
-    };
 
     // Load core layer
     const coreTsPath = path.join(moduleDir, 'core', `${moduleName}.routes.ts`);
