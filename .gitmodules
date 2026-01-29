@@ -1,6 +1,6 @@
 [submodule "omniflow-auth-core"]
 	path = src/modules/auth/core
-	url = ./src/modules/auth/core
+	url = https://github.com/ArtemisSaber/omniflow-auth-core.git
 [submodule "omniflow-catalog-core"]
 	path = src/modules/catalog/core
-	url = ./src/modules/catalog/core
+	url = https://github.com/ArtemisSaber/omniflow-catalog-core.git
