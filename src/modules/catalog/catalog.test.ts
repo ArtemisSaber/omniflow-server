@@ -34,4 +34,19 @@ describe('Catalog Module', () => {
       ]
     });
   });
+
+  it('should return CORE items when X-Layer: core header is specified', async () => {
+    const response = await request(app)
+      .get('/api/catalog/items')
+      .set('X-Layer', 'core');
+    
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      items: [
+        { id: 1, name: 'Item 1' },
+        { id: 2, name: 'Item 2' }
+      ]
+    });
+    expect(response.body.source).toBeUndefined();
+  });
 });

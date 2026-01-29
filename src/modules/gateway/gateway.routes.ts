@@ -27,34 +27,63 @@ export const loadModules = async () => {
     const moduleDir = path.join(modulesPath, moduleName);
     if (!fs.statSync(moduleDir).isDirectory()) continue;
 
-    // 2-Layer Discovery: Priority to 'custom', fallback to 'core'
-    const layers = ['custom', 'core'];
-    let loaded = false;
+    let coreRouter: any = null;
+    let customRouter: any = null;
 
-    for (const layer of layers) {
-      const layerDir = path.join(moduleDir, layer);
-      if (!fs.existsSync(layerDir)) continue;
-
-      const routesFile = `${moduleName}.routes.ts`;
-      const routesPath = path.join(layerDir, routesFile);
-
-      if (fs.existsSync(routesPath)) {
-        try {
-          // Use pathToFileURL for ESM compatibility
-          const absoluteRoutesPath = path.join(layerDir, `${moduleName}.routes.js`);
-          const moduleUrl = pathToFileURL(absoluteRoutesPath).href;
-          const module = await import(moduleUrl);
-          
-          router.use(`/${moduleName}`, module.default);
-          console.log(`📦 [Gateway] Loaded module: ${moduleName} (${layer} layer)`);
-          loaded = true;
-        } catch (error) {
-          console.error(`❌ [Gateway] Failed to load module ${moduleName} from ${layer}:`, error);
-        }
+    // Load core layer
+    const coreTsPath = path.join(moduleDir, 'core', `${moduleName}.routes.ts`);
+    if (fs.existsSync(coreTsPath)) {
+      try {
+        const coreJsPath = path.join(moduleDir, 'core', `${moduleName}.routes.js`);
+        const moduleUrl = pathToFileURL(coreJsPath).href;
+        const module = await import(moduleUrl);
+        coreRouter = module.default;
+      } catch (error) {
+        console.error(`❌ [Gateway] Failed to load core module ${moduleName}:`, error);
       }
     }
 
-    if (!loaded) {
+    // Load custom layer
+    const customTsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.ts`);
+    if (fs.existsSync(customTsPath)) {
+      try {
+        const customJsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.js`);
+        const moduleUrl = pathToFileURL(customJsPath).href;
+        const module = await import(moduleUrl);
+        customRouter = module.default;
+      } catch (error) {
+        console.error(`❌ [Gateway] Failed to load custom module ${moduleName}:`, error);
+      }
+    }
+
+    if (coreRouter || customRouter) {
+      // Dispatcher middleware
+      router.use(`/${moduleName}`, (req, res, next) => {
+        const requestedLayer = req.headers['x-layer'];
+
+        // If core is explicitly requested, use it
+        if (requestedLayer === 'core' && coreRouter) {
+          return coreRouter(req, res, next);
+        }
+
+        // Otherwise, try custom first, then fallback to core
+        if (customRouter) {
+          return customRouter(req, res, (err: any) => {
+            if (err) return next(err);
+            if (coreRouter) {
+              return coreRouter(req, res, next);
+            }
+            next();
+          });
+        }
+
+        // If only core exists
+        if (coreRouter) {
+          return coreRouter(req, res, next);
+        }
+      });
+      console.log(`📦 [Gateway] Loaded module: ${moduleName} (core: ${!!coreRouter}, custom: ${!!customRouter})`);
+    } else {
       console.warn(`⚠️ [Gateway] No routes found for module: ${moduleName}`);
     }
   }
