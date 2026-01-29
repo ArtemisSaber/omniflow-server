@@ -1,9 +1,17 @@
 import createApp from './app.js';
 
-const PORT = process.env.PORT || 5000;
+const isProd = process.env.NODE_ENV === 'production';
+const HTTP_PORT = process.env.HTTP_PORT || (isProd ? 80 : 8080);
+const HTTPS_PORT = process.env.HTTPS_PORT || (isProd ? 443 : 8443);
 
 createApp().then(app => {
-  app.listen(PORT, () => {
-    console.log(`🚀 OmniFlow Server ready at http://localhost:${PORT}`);
+  // Primary listener
+  app.listen(HTTP_PORT, () => {
+    console.log(`🚀 OmniFlow Server (Primary) ready at http://localhost:${HTTP_PORT}`);
+  });
+
+  // Secondary listener (for traffic from Caddy's HTTPS)
+  app.listen(HTTPS_PORT, () => {
+    console.log(`🚀 OmniFlow Server (Secondary) ready at http://localhost:${HTTPS_PORT}`);
   });
 });

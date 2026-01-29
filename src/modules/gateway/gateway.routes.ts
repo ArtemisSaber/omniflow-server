@@ -32,9 +32,9 @@ export const loadModules = async () => {
 
     // Load core layer
     const coreTsPath = path.join(moduleDir, 'core', `${moduleName}.routes.ts`);
-    if (fs.existsSync(coreTsPath)) {
+    const coreJsPath = path.join(moduleDir, 'core', `${moduleName}.routes.js`);
+    if (fs.existsSync(coreTsPath) || fs.existsSync(coreJsPath)) {
       try {
-        const coreJsPath = path.join(moduleDir, 'core', `${moduleName}.routes.js`);
         const moduleUrl = pathToFileURL(coreJsPath).href;
         const module = await import(moduleUrl);
         coreRouter = module.default;
@@ -45,9 +45,9 @@ export const loadModules = async () => {
 
     // Load custom layer
     const customTsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.ts`);
-    if (fs.existsSync(customTsPath)) {
+    const customJsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.js`);
+    if (fs.existsSync(customTsPath) || fs.existsSync(customJsPath)) {
       try {
-        const customJsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.js`);
         const moduleUrl = pathToFileURL(customJsPath).href;
         const module = await import(moduleUrl);
         customRouter = module.default;

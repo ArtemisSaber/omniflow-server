@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+.git
+.husky
+.github
+*.log
+.DS_Store
+Dockerfile
+.dockerignore
+vitest.config.ts
+src/**/*.test.ts
+src/**/*.test.utils.ts
