@@ -1,6 +1,9 @@
 {
   "name": "omniflow-server",
   "version": "1.0.0",
+  "workspaces": [
+    "src/modules/*/core"
+  ],
   "main": "index.js",
   "type": "module",
   "scripts": {

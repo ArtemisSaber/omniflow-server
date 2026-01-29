@@ -6,9 +6,10 @@ const router = Router();
 router.get('/items', (req: Request, res: Response) => {
   res.json({
     items: [
-      { id: 1, name: 'Item 1' },
-      { id: 2, name: 'Item 2' }
-    ]
+      { id: 1, name: 'Overridden Item 1' },
+      { id: 2, name: 'Overridden Item 2' }
+    ],
+    source: 'custom'
   });
 });
 

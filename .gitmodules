@@ -1,0 +1,6 @@
+[submodule "omniflow-auth-core"]
+	path = src/modules/auth/core
+	url = ./src/modules/auth/core
+[submodule "omniflow-catalog-core"]
+	path = src/modules/catalog/core
+	url = ./src/modules/catalog/core

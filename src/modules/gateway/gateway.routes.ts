@@ -27,23 +27,35 @@ export const loadModules = async () => {
     const moduleDir = path.join(modulesPath, moduleName);
     if (!fs.statSync(moduleDir).isDirectory()) continue;
 
-    const routesFile = `${moduleName}.routes.ts`;
-    const routesPath = path.join(moduleDir, routesFile);
+    // 2-Layer Discovery: Priority to 'custom', fallback to 'core'
+    const layers = ['custom', 'core'];
+    let loaded = false;
 
-    if (fs.existsSync(routesPath)) {
-      try {
-        // Use pathToFileURL to create an absolute URL for the dynamic import.
-        // We target the .js extension because ts-node/esm expects it, 
-        // and it works for both source (.ts) and compiled (.js) files.
-        const absoluteRoutesPath = path.join(moduleDir, `${moduleName}.routes.js`);
-        const moduleUrl = pathToFileURL(absoluteRoutesPath).href;
-        const module = await import(moduleUrl);
-        
-        router.use(`/${moduleName}`, module.default);
-        console.log(`📦 [Gateway] Loaded module: ${moduleName}`);
-      } catch (error) {
-        console.error(`❌ [Gateway] Failed to load module ${moduleName}:`, error);
+    for (const layer of layers) {
+      const layerDir = path.join(moduleDir, layer);
+      if (!fs.existsSync(layerDir)) continue;
+
+      const routesFile = `${moduleName}.routes.ts`;
+      const routesPath = path.join(layerDir, routesFile);
+
+      if (fs.existsSync(routesPath)) {
+        try {
+          // Use pathToFileURL for ESM compatibility
+          const absoluteRoutesPath = path.join(layerDir, `${moduleName}.routes.js`);
+          const moduleUrl = pathToFileURL(absoluteRoutesPath).href;
+          const module = await import(moduleUrl);
+          
+          router.use(`/${moduleName}`, module.default);
+          console.log(`📦 [Gateway] Loaded module: ${moduleName} (${layer} layer)`);
+          loaded = true;
+        } catch (error) {
+          console.error(`❌ [Gateway] Failed to load module ${moduleName} from ${layer}:`, error);
+        }
       }
+    }
+
+    if (!loaded) {
+      console.warn(`⚠️ [Gateway] No routes found for module: ${moduleName}`);
     }
   }
 };
