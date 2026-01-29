@@ -1,12 +1,19 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import gatewayRoutes, { loadModules } from './modules/gateway/gateway.routes.js';
 
-const app = express();
+export const createApp = async () => {
+  const app = express();
 
-app.use(express.json());
+  app.use(express.json());
 
-app.get('/api/health', (req: Request, res: Response) => {
-  res.json({ status: 'ok', message: 'OmniFlow API is running' });
-});
+  // Load dynamic modules
+  await loadModules();
 
-export default app;
+  // Use Gateway for all API requests
+  app.use('/api', gatewayRoutes);
+
+  return app;
+};
+
+// For backward compatibility and simple usage, we can export a promise or just the function
+export default createApp;
