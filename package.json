@@ -12,15 +12,14 @@
     "build": "tsc",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc --noEmit",
-    "pre-commit": "npm run type-check && npm run test:coverage",
+    "test:related": "vitest related --run",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "lint-staged": "lint-staged",
+    "pre-commit": "npm run type-check && npm run test:coverage && npm run lint-staged",
     "prepare": "husky"
   },
   "lint-staged": {
-    "*.ts": [
-      "npm run type-check",
-      "npm run test:coverage"
-    ]
+    "**/*.ts": "npm run test:related"
   },
   "keywords": [],
   "author": "",

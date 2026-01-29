@@ -30,12 +30,20 @@ export const loadModules = async () => {
     let coreRouter: any = null;
     let customRouter: any = null;
 
+    // Helper to resolve existing path
+    const resolvePath = (tsPath: string, jsPath: string) => {
+      if (fs.existsSync(jsPath)) return jsPath;
+      if (fs.existsSync(tsPath)) return tsPath;
+      return null;
+    };
+
     // Load core layer
     const coreTsPath = path.join(moduleDir, 'core', `${moduleName}.routes.ts`);
     const coreJsPath = path.join(moduleDir, 'core', `${moduleName}.routes.js`);
-    if (fs.existsSync(coreTsPath) || fs.existsSync(coreJsPath)) {
+    const resolvedCorePath = resolvePath(coreTsPath, coreJsPath);
+    if (resolvedCorePath) {
       try {
-        const moduleUrl = pathToFileURL(coreJsPath).href;
+        const moduleUrl = pathToFileURL(resolvedCorePath).href;
         const module = await import(moduleUrl);
         coreRouter = module.default;
       } catch (error) {
@@ -46,9 +54,10 @@ export const loadModules = async () => {
     // Load custom layer
     const customTsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.ts`);
     const customJsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.js`);
-    if (fs.existsSync(customTsPath) || fs.existsSync(customJsPath)) {
+    const resolvedCustomPath = resolvePath(customTsPath, customJsPath);
+    if (resolvedCustomPath) {
       try {
-        const moduleUrl = pathToFileURL(customJsPath).href;
+        const moduleUrl = pathToFileURL(resolvedCustomPath).href;
         const module = await import(moduleUrl);
         customRouter = module.default;
       } catch (error) {
