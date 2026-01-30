@@ -1,0 +1,15 @@
+[Unit]
+Description=Omniflow Deployment Listener
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=ec2-user
+EnvironmentFile=/etc/omniflow/env
+ExecStart=/usr/local/bin/deploy-listener.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
