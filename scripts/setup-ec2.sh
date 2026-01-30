@@ -1,21 +1,47 @@
 #!/bin/bash
 # Fix MTU for NAT64 (Avoid fragmentation timeouts)
-# Standard EC2 MTU is 9001, but NAT64/IPv6-only often needs 1280-1500
-ip link set dev eth0 mtu 1280 || true
+# Standard EC2 MTU is 9001, but NAT64/IPv6-only needs 1280-1500.
+# We dynamically detect the primary interface (e.g., ens5, enp0s1).
+PRIMARY_IFACE=$(ip -6 route show default | grep -oP '(?<=dev )[^ ]+' | head -n1)
+if [ -n "$PRIMARY_IFACE" ]; then
+    echo "Setting MTU to 1280 on $PRIMARY_IFACE..."
+    ip link set dev "$PRIMARY_IFACE" mtu 1280 || true
+fi
 
-# Use a public DNS64/NAT64 resolver to reach IPv4-only services (like ghcr.io)
-cat <<EOF > /etc/resolv.conf
-nameserver 2a00:1098:2c::1
-nameserver 2a01:4f8:c2c:123f::1
-nameserver 2a00:1098:2b::1
+# Use a public DNS64/NAT64 resolver via systemd-resolved (VPC-Safe)
+# This prepends the NAT64 resolvers without breaking internal VPC DNS (172.31.0.2).
+mkdir -p /etc/systemd/resolved.conf.d
+cat <<EOF > /etc/systemd/resolved.conf.d/nat64.conf
+[Resolve]
+DNS=2a00:1098:2c::1 2a01:4f8:c2c:123f::1
+Domains=~.
 EOF
+
+# Restart systemd-resolved to apply changes
+systemctl restart systemd-resolved || true
+
+# Verification: Can we actually see ghcr.io (IPv4-only)?
+if ! curl -s -I -6 --connect-timeout 5 https://ghcr.io/v2/ > /dev/null; then
+    echo "WARNING: Cannot reach ghcr.io via NAT64. Check VPC egress (Security Groups) or NAT64 resolvers."
+fi
 
 # Install dependencies (must happen after DNS is set if in IPv6-only subnet)
 yum install -y jq docker
 systemctl enable --now docker
 usermod -aG docker ec2-user
 
-# Restart Docker to ensure it picks up the new DNS and MTU
+# Configure Docker daemon for NAT64 and IPv6 support
+# This ensures Docker can resolve and route to IPv4-only services via NAT64
+mkdir -p /etc/docker
+cat <<EOF > /etc/docker/daemon.json
+{
+  "ipv6": true,
+  "fixed-cidr-v6": "fd00::/80",
+  "dns": ["2a00:1098:2c::1", "2a01:4f8:c2c:123f::1"]
+}
+EOF
+
+# Restart Docker to apply daemon and MTU changes
 systemctl restart docker || true
 
 # Enable dual-stack (IPv6) support for AWS CLI
