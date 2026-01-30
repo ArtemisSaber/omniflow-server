@@ -57,7 +57,10 @@ if [ -z "$GHCR_PAT" ] || [ -z "$GH_USERNAME" ] || [ "$GHCR_PAT" == "null" ]; the
     exit 1
 fi
 
-echo "$GHCR_PAT" | docker login ghcr.io -u "$GH_USERNAME" --password-stdin
+# Perform docker login as ec2-user
+# This ensures credentials are saved to /home/ec2-user/.docker/config.json
+# so the deployment listener (running as ec2-user) can pull images.
+echo "$GHCR_PAT" | sudo -u ec2-user docker login ghcr.io -u "$GH_USERNAME" --password-stdin
 # Setup environment
 mkdir -p /etc/omniflow
 cat <<EOF > /etc/omniflow/env
