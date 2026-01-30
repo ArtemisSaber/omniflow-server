@@ -1,14 +1,25 @@
-# Omniflow Server
+# Omniflow Server (White-Label Framework)
 
-A robust, modular Node.js/Express server built with a strong focus on **Test-Driven Development (TDD)** and **Developer Experience (DX)**.
+A specialized **White-Labeled Multi-Tenant Framework** designed for high-scale enterprise delivery.
 
-## 🚀 Key Features
+This repository is **not** a standard backend server; it is a **Distribution Kernel** that allows multiple distinct clients to run on a shared, version-controlled core while maintaining their own unique business logic extensions.
 
-*   **Modular Architecture**: Built with scalable localized modules (`src/modules/*/core`).
-*   **TypeScript**: Full type safety across the application.
-*   **Best-in-Class TDD**:
-    *   **Vitest**: Fast, modern test runner compatible with Jest APIs.
-    *   **Strict Coverage**: Enforced 80% code coverage thresholds (lines, functions, branches, statements).
+## 🏛️ Architecture: The "Core-Kernel" Pattern
+
+To satisfy the requirement of a white-labeled framework, we use a strict separation of concerns:
+
+*   **The Kernel (`src/modules/*/core`)**:
+    *   Immutable, shared business logic.
+    *   Distributed via **Git Submodules** to ensure all tenants run the exact same version of the truth.
+*   **The Tenant Layer (`src/modules/*/custom`)**:
+    *   Hot-swappable overrides.
+    *   The **Dynamic Gateway** analyzes requests at runtime to decide whether to serve the "Default White Label" behavior or the "Tenant Specific" override.
+
+## 🚀 Key Framework Capabilities
+
+*   **Multi-Tenancy at Function Level**: Override specific routes without forking the entire module.
+*   **Dynamic Plugin System**: Modules are loaded via filesystem discovery, allowing for drop-in feature additions.
+*   **Strict TDD Gates**: 80% coverage is enforced to prevent regressions in the shared kernel.holds (lines, functions, branches, statements).
     *   **Automated Hooks**: Pre-commit hooks via Husky ensure no broken code enters the repo.
 *   **CI/CD Ready**: Automated Docker builds (multi-arch), GHCR registry integration, and AWS SQS deployment triggers.
 
