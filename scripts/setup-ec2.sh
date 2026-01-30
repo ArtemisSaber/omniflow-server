@@ -1,11 +1,23 @@
 #!/bin/bash
-# Use a public NAT64 resolver to reach IPv4-only services (like ghcr.io)
-echo "nameserver 2a00:1098:2c::1" > /etc/resolv.conf
-echo "nameserver 2a01:4f8:c2c:123f::1" >> /etc/resolv.conf
-# Install dependencies
+# Fix MTU for NAT64 (Avoid fragmentation timeouts)
+# Standard EC2 MTU is 9001, but NAT64/IPv6-only often needs 1280-1500
+ip link set dev eth0 mtu 1280 || true
+
+# Use a public DNS64/NAT64 resolver to reach IPv4-only services (like ghcr.io)
+cat <<EOF > /etc/resolv.conf
+nameserver 2a00:1098:2c::1
+nameserver 2a01:4f8:c2c:123f::1
+nameserver 2a00:1098:2b::1
+EOF
+
+# Install dependencies (must happen after DNS is set if in IPv6-only subnet)
 yum install -y jq docker
 systemctl enable --now docker
 usermod -aG docker ec2-user
+
+# Restart Docker to ensure it picks up the new DNS and MTU
+systemctl restart docker || true
+
 # Enable dual-stack (IPv6) support for AWS CLI
 export AWS_USE_DUALSTACK_ENDPOINT=true
 # Fetch GHCR credentials from Secrets Manager (stored as JSON) and login
