@@ -1,104 +1,156 @@
-import { Router } from 'express';
-import fs from 'fs';
+import { Router, RequestHandler } from 'express';
+import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { logger, serializeError } from '../../infrastructure/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = Router();
 
+/**
+ * Creates the dispatcher middleware that routes requests to custom (with core fallback)
+ * or core directly, depending on the x-layer header and available routers.
+ *
+ * This function is exported for unit testing the branching logic.
+ */
+export function createDispatcher(
+  coreRouter: RequestHandler | null,
+  customRouter: RequestHandler | null
+): RequestHandler {
+  return (req, res, next) => {
+    const requestedLayer = req.headers['x-layer'];
+
+    // If core is explicitly requested, use it
+    if (requestedLayer === 'core' && coreRouter) {
+      return coreRouter(req, res, next);
+    }
+
+    // Otherwise, try custom first, then fallback to core
+    if (customRouter) {
+      return customRouter(req, res, (err: unknown) => {
+        if (err) {
+          // Propagate error and stop (do not call next again)
+          return next(err instanceof Error ? err : new Error(String(err)));
+        }
+        if (coreRouter) {
+          return coreRouter(req, res, next);
+        }
+        return next();
+      });
+    }
+
+    // If only core exists
+    if (coreRouter) {
+      return coreRouter(req, res, next);
+    }
+
+    // No router matched
+    return next();
+  };
+}
+
 // Health check for the gateway itself
-router.get('/health', (req, res) => {
+router.get('/health', (_req, res) => {
   res.json({ status: 'Gateway is operational' });
 });
 
 /**
  * Helper to resolve existing path, preferring .js over .ts.
  */
-export const resolvePath = (tsPath: string, jsPath: string) => {
-  if (fs.existsSync(jsPath)) return jsPath;
-  if (fs.existsSync(tsPath)) return tsPath;
+export const resolvePath = async (tsPath: string, jsPath: string) => {
+  try {
+    if (await fs.access(jsPath).then(() => true).catch(() => false)) {
+      return jsPath;
+    }
+  } catch {
+    // ignore and check ts
+  }
+  try {
+    if (await fs.access(tsPath).then(() => true).catch(() => false)) {
+      return tsPath;
+    }
+  } catch {
+    // ignore
+  }
   return null;
 };
 
 /**
- * Dynamically loads and mounts modules from the src/modules directory.
+ * Helper to load a specific layer (core or custom) for a module.
  */
-export const loadModules = async () => {
-  const modulesPath = path.join(__dirname, '..');
-  const modules = fs.readdirSync(modulesPath);
+const loadLayer = async (
+  moduleName: string,
+  layer: 'core' | 'custom',
+  moduleDir: string,
+  importer: (url: string) => Promise<{ default: RequestHandler }>
+): Promise<RequestHandler | null> => {
+  const tsPath = path.join(moduleDir, layer, `${moduleName}.routes.ts`);
+  const jsPath = path.join(moduleDir, layer, `${moduleName}.routes.js`);
+  const resolvedPath = await resolvePath(tsPath, jsPath);
 
-  for (const moduleName of modules) {
-    // Skip gateway itself and non-directories
-    if (moduleName === 'gateway') continue;
-    
-    const moduleDir = path.join(modulesPath, moduleName);
-    if (!fs.statSync(moduleDir).isDirectory()) continue;
-
-    let coreRouter: any = null;
-    let customRouter: any = null;
-
-
-    // Load core layer
-    const coreTsPath = path.join(moduleDir, 'core', `${moduleName}.routes.ts`);
-    const coreJsPath = path.join(moduleDir, 'core', `${moduleName}.routes.js`);
-    const resolvedCorePath = resolvePath(coreTsPath, coreJsPath);
-    if (resolvedCorePath) {
-      try {
-        const moduleUrl = pathToFileURL(resolvedCorePath).href;
-        const module = await import(moduleUrl);
-        coreRouter = module.default;
-      } catch (error) {
-        console.error(`❌ [Gateway] Failed to load core module ${moduleName}:`, error);
-      }
-    }
-
-    // Load custom layer
-    const customTsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.ts`);
-    const customJsPath = path.join(moduleDir, 'custom', `${moduleName}.routes.js`);
-    const resolvedCustomPath = resolvePath(customTsPath, customJsPath);
-    if (resolvedCustomPath) {
-      try {
-        const moduleUrl = pathToFileURL(resolvedCustomPath).href;
-        const module = await import(moduleUrl);
-        customRouter = module.default;
-      } catch (error) {
-        console.error(`❌ [Gateway] Failed to load custom module ${moduleName}:`, error);
-      }
-    }
-
-    if (coreRouter || customRouter) {
-      // Dispatcher middleware
-      router.use(`/${moduleName}`, (req, res, next) => {
-        const requestedLayer = req.headers['x-layer'];
-
-        // If core is explicitly requested, use it
-        if (requestedLayer === 'core' && coreRouter) {
-          return coreRouter(req, res, next);
-        }
-
-        // Otherwise, try custom first, then fallback to core
-        if (customRouter) {
-          return customRouter(req, res, (err: any) => {
-            if (err) return next(err);
-            if (coreRouter) {
-              return coreRouter(req, res, next);
-            }
-            next();
-          });
-        }
-
-        // If only core exists
-        if (coreRouter) {
-          return coreRouter(req, res, next);
-        }
-      });
-      console.log(`📦 [Gateway] Loaded module: ${moduleName} (core: ${!!coreRouter}, custom: ${!!customRouter})`);
-    } else {
-      console.warn(`⚠️ [Gateway] No routes found for module: ${moduleName}`);
-    }
+  if (!resolvedPath) {
+    return null;
   }
+
+  try {
+    const moduleUrl = pathToFileURL(resolvedPath).href;
+    const loadedModule = await importer(moduleUrl);
+    return loadedModule.default;
+  } catch (error) {
+    logger.error(
+      {
+        error: serializeError(error),
+        layer,
+        moduleName,
+      },
+      `Failed to load ${layer} module`
+    );
+    return null;
+  }
+};
+
+/**
+ * Dynamically loads and mounts modules from the src/modules directory.
+ * @param importer - Optional custom importer function for testing (default: native import)
+ */
+export const loadModules = async (
+  importer: (url: string) => Promise<{ default: RequestHandler }> = (url) => import(url)
+) => {
+  const modulesPath = path.join(__dirname, '..');
+  const modules = await fs.readdir(modulesPath);
+  const statResults = await Promise.all(
+    modules.map(async moduleDir => {
+      const fullPath = path.join(modulesPath, moduleDir);
+      try {
+        const stat = await fs.stat(fullPath);
+        return { name: moduleDir, isDir: stat.isDirectory() };
+      } catch {
+        return { name: moduleDir, isDir: false };
+      }
+    })
+  );
+
+  const loadPromises = statResults
+    .filter(dir => dir.isDir && dir.name !== 'gateway')
+    .map(async ({ name: moduleName }) => {
+      const moduleDir = path.join(modulesPath, moduleName);
+      const [coreRouter, customRouter] = await Promise.all([
+        loadLayer(moduleName, 'core', moduleDir, importer),
+        loadLayer(moduleName, 'custom', moduleDir, importer)
+      ]);
+
+      if (coreRouter || customRouter) {
+        // Use the shared, testable dispatcher
+        router.use(`/${moduleName}`, createDispatcher(coreRouter, customRouter));
+        logger.info({ moduleName, core: !!coreRouter, custom: !!customRouter }, 'Loaded module');
+      } else {
+        logger.warn({ moduleName }, 'No routes found for module');
+      }
+    });
+
+  await Promise.all(loadPromises);
 };
 
 export default router;

@@ -1,9 +1,9 @@
-import { Router } from 'express';
-import type { Request, Response } from 'express';
+import { Router, Request, Response } from 'express';
 
 const router = Router();
 
-router.get('/items', (req: Request, res: Response) => {
+// Custom override - only items, categories falls back to core
+router.get('/items', (_req: Request, res: Response) => {
   res.json({
     items: [
       { id: 1, name: 'Overridden Item 1' },

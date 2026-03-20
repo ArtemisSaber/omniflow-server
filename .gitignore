@@ -26,3 +26,12 @@ dist-ssr
 # Coverage
 coverage
 .husky/_
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# AI/Claude artifacts
+.claude/
+CODE-REVIEW.md

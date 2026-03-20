@@ -1,13 +1,18 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import createApp from '../../app.js';
 import type { Express } from 'express';
+import { resetDatabase } from '../../infrastructure/database/index.js';
 
 describe('Dummy Module (Custom only)', () => {
   let app: Express;
 
   beforeAll(async () => {
     app = await createApp();
+  });
+
+  afterAll(async () => {
+    await resetDatabase();
   });
 
   it('should return 404 for non-existent route in custom-only module', async () => {
