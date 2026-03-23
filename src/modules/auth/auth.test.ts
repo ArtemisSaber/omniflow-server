@@ -15,22 +15,19 @@ describe('Auth Module', () => {
     await resetDatabase();
   });
 
-  it('should register a user', async () => {
+  it('rejects registration without an invitation key', async () => {
     const response = await request(app)
       .post('/api/auth/register')
       .send({ email: 'test@example.com', password: 'password123', name: 'Test User' });
 
-    expect(response.status).toBe(201);
-    expect(response.body.message).toBe('User registered successfully');
+    expect(response.status).toBe(400);
   });
 
-  it('should login a user', async () => {
+  it('rejects login for an unknown user', async () => {
     const response = await request(app)
       .post('/api/auth/login')
       .send({ email: 'test@example.com', password: 'password123' });
-    
-    expect(response.status).toBe(200);
-    expect(response.body.message).toBe('User logged in successfully');
-    expect(response.body.token).toBeDefined();
+
+    expect(response.status).toBe(401);
   });
 });

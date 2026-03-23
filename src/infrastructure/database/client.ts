@@ -5,7 +5,32 @@ import { logger, serializeError } from '../logger.js';
  * Mock PrismaClient for testing.
  * Provides minimal stubs to avoid requiring a real database.
  */
+interface MockUserRecord {
+  id: string;
+  email: string;
+  name?: string | null;
+  passwordHash?: string | null;
+  role?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface MockInvitationRecord {
+  id: string;
+  tokenHash?: string;
+  email?: string | null;
+  createdBy: string;
+  usedAt?: Date | null;
+  revoked: boolean;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 class MockPrismaClient {
+  private users: MockUserRecord[] = [];
+  private invitations: MockInvitationRecord[] = [];
+
   async $connect(): Promise<void> {
     // do nothing
   }
@@ -18,11 +43,45 @@ class MockPrismaClient {
     return [] as T[];
   }
 
-  // Add stubs for each model as needed
   user = {
-    findMany: async () => [],
-    findUnique: async () => null,
-    create: async () => ({ id: 'mock-id' })
+    findMany: async (): Promise<MockUserRecord[]> => [...this.users],
+    findUnique: async ({ where }: { where: { id?: string; email?: string } }): Promise<MockUserRecord | null> => {
+      if (where.id) {
+        return this.users.find(user => user.id === where.id) ?? null;
+      }
+      if (where.email) {
+        return this.users.find(user => user.email === where.email) ?? null;
+      }
+      return null;
+    },
+    findFirst: async ({ where }: { where: { id?: string; email?: string } }): Promise<MockUserRecord | null> => {
+      if (where.id) {
+        return this.users.find(user => user.id === where.id) ?? null;
+      }
+      if (where.email) {
+        return this.users.find(user => user.email === where.email) ?? null;
+      }
+      return null;
+    },
+    create: async ({ data }: { data: Partial<MockUserRecord> }): Promise<MockUserRecord> => {
+      const user: MockUserRecord = {
+        id: `mock-user-${this.users.length + 1}`,
+        email: data.email ?? '',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data
+      };
+      this.users.push(user);
+      return user;
+    },
+    update: async ({ where, data }: { where: { id: string }; data: Partial<MockUserRecord> }): Promise<MockUserRecord> => {
+      const user = this.users.find(entry => entry.id === where.id);
+      if (!user) {
+        throw new Error('User not found');
+      }
+      Object.assign(user, data, { updatedAt: new Date() });
+      return user;
+    }
   };
   product = {
     findMany: async () => [],
@@ -34,7 +93,52 @@ class MockPrismaClient {
     findUnique: async () => null,
     create: async () => ({ id: 'mock-id' })
   };
+  invitation = {
+    findMany: async (): Promise<MockInvitationRecord[]> => [...this.invitations],
+    findUnique: async ({ where }: { where: { id?: string; tokenHash?: string } }): Promise<MockInvitationRecord | null> => {
+      if (where.id) {
+        return this.invitations.find(invitation => invitation.id === where.id) ?? null;
+      }
+      if (where.tokenHash) {
+        return this.invitations.find(invitation => invitation.tokenHash === where.tokenHash) ?? null;
+      }
+      return null;
+    },
+    findFirst: async ({ where }: { where: { id?: string; tokenHash?: string } }): Promise<MockInvitationRecord | null> => {
+      if (where.id) {
+        return this.invitations.find(invitation => invitation.id === where.id) ?? null;
+      }
+      if (where.tokenHash) {
+        return this.invitations.find(invitation => invitation.tokenHash === where.tokenHash) ?? null;
+      }
+      return null;
+    },
+    create: async ({ data }: { data: Partial<MockInvitationRecord> }): Promise<MockInvitationRecord> => {
+      const invitation: MockInvitationRecord = {
+        id: `mock-invitation-${this.invitations.length + 1}`,
+        createdBy: '',
+        revoked: false,
+        expiresAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data
+      };
+      this.invitations.push(invitation);
+      return invitation;
+    },
+    update: async ({ where, data }: { where: { id: string }; data: Partial<MockInvitationRecord> }): Promise<MockInvitationRecord> => {
+      const invitation = this.invitations.find(entry => entry.id === where.id);
+      if (!invitation) {
+        throw new Error('Invitation not found');
+      }
+      Object.assign(invitation, data, { updatedAt: new Date() });
+      return invitation;
+    }
+  };
 }
+
+export type { MockUserRecord, MockInvitationRecord };
+export { MockPrismaClient };
 
 /**
  * Database client singleton.

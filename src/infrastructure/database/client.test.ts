@@ -164,6 +164,32 @@ describe('MockPrismaClient (test mode)', () => {
     expect(user).toBeNull();
   });
 
+  it('should return null when findUnique has no matching criteria', async () => {
+    await db.connect();
+    const client = db.getClient();
+    await expect(client.user.findUnique({ where: {} })).resolves.toBeNull();
+    await expect(client.invitation.findUnique({ where: {} })).resolves.toBeNull();
+  });
+
+  it('should return null when findFirst has no matching criteria', async () => {
+    await db.connect();
+    const client = db.getClient();
+    await expect(client.user.findFirst({ where: {} })).resolves.toBeNull();
+    await expect(client.invitation.findFirst({ where: {} })).resolves.toBeNull();
+  });
+
+  it('should throw error when updating non-existent user', async () => {
+    await db.connect();
+    const client = db.getClient();
+
+    await expect(
+      client.user.update({
+        where: { id: 'non-existent' },
+        data: { role: 'admin' }
+      })
+    ).rejects.toThrow('User not found');
+  });
+
   it('should create records with mock id', async () => {
     await db.connect();
     const user = await db.getClient().user.create({
@@ -214,5 +240,231 @@ describe('MockPrismaClient (test mode)', () => {
     expect(order).toBeNull();
   });
 
+  it('should handle invitation findMany', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitations = await client.invitation.findMany();
+    expect(invitations).toEqual([]);
+  });
+
+  it('should handle invitation findUnique by id', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findUnique({ where: { id: '123' } });
+    expect(invitation).toBeNull();
+  });
+
+  it('should handle invitation findUnique by tokenHash', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findUnique({ where: { tokenHash: 'hash123' } });
+    expect(invitation).toBeNull();
+  });
+
+  it('should handle invitation findFirst by id', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findFirst({ where: { id: '123' } });
+    expect(invitation).toBeNull();
+  });
+
+  it('should handle invitation findFirst by tokenHash', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findFirst({ where: { tokenHash: 'hash123' } });
+    expect(invitation).toBeNull();
+  });
+
+  it('should handle invitation create', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.create({
+      data: {
+        email: 'test@example.com',
+        tokenHash: 'hash123',
+        createdBy: 'user-1',
+        expiresAt: new Date()
+      }
+    });
+    expect(invitation.id).toBeDefined();
+    expect(invitation.email).toBe('test@example.com');
+    expect(invitation.revoked).toBe(false);
+  });
+
+  it('should handle invitation update', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.create({
+      data: {
+        email: 'test@example.com',
+        tokenHash: 'hash123',
+        createdBy: 'user-1',
+        expiresAt: new Date()
+      }
+    });
+
+    const updated = await client.invitation.update({
+      where: { id: invitation.id },
+      data: { revoked: true }
+    });
+
+    expect(updated.revoked).toBe(true);
+    expect(updated.email).toBe('test@example.com');
+  });
+
+  it('should handle user findFirst, update, and invitation findFirst', async () => {
+    await db.connect();
+    const client = db.getClient();
+
+    const user = await client.user.create({
+      data: {
+        email: 'findfirst@example.com',
+        name: 'Find First',
+        passwordHash: 'hash',
+        role: 'user'
+      }
+    });
+
+    expect(await client.user.findFirst({ where: { id: user.id } })).toEqual(expect.objectContaining({ id: user.id }));
+    expect(await client.user.findFirst({ where: { email: user.email } })).toEqual(expect.objectContaining({ email: user.email }));
+
+    const updatedUser = await client.user.update({
+      where: { id: user.id },
+      data: { role: 'admin' }
+    });
+    expect(updatedUser.role).toBe('admin');
+
+    const invitation = await client.invitation.create({
+      data: {
+        email: 'invite-findfirst@example.com',
+        tokenHash: 'hash-findfirst',
+        createdBy: user.id,
+        expiresAt: new Date()
+      }
+    });
+
+    expect(await client.invitation.findFirst({ where: { id: invitation.id } })).toEqual(expect.objectContaining({ id: invitation.id }));
+    expect(await client.invitation.findFirst({ where: { tokenHash: invitation.tokenHash } })).toEqual(expect.objectContaining({ tokenHash: invitation.tokenHash }));
+  });
+
+  it('should throw error when updating non-existent invitation', async () => {
+    await db.connect();
+    const client = db.getClient();
+
+    await expect(
+      client.invitation.update({
+        where: { id: 'non-existent' },
+        data: { revoked: true }
+      })
+    ).rejects.toThrow('Invitation not found');
+  });
+
+  it('should handle user create default fields', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const user = await client.user.create({ data: { email: 'default@example.com' } });
+    expect(user.email).toBe('default@example.com');
+    expect(user.createdAt).toBeInstanceOf(Date);
+    expect(user.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it('should handle invitation create default fields', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.create({ data: { createdBy: 'user-1' } });
+    expect(invitation.createdBy).toBe('user-1');
+    expect(invitation.revoked).toBe(false);
+    expect(invitation.createdAt).toBeInstanceOf(Date);
+    expect(invitation.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it('should clear invitations on reset in test mode', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    await db.connect();
+    const client = db.getClient();
+
+    // Create some invitations
+    await client.invitation.create({
+      data: {
+        email: 'test1@example.com',
+        tokenHash: 'hash1',
+        createdBy: 'user-1',
+        expiresAt: new Date()
+      }
+    });
+    await client.invitation.create({
+      data: {
+        email: 'test2@example.com',
+        tokenHash: 'hash2',
+        createdBy: 'user-1',
+        expiresAt: new Date()
+      }
+    });
+
+    const beforeReset = await client.invitation.findMany();
+    expect(beforeReset.length).toBe(2);
+
+    // Reset database (disconnects and resets singleton)
+    await resetDatabase();
+
+    // Connect again to get a fresh client with empty state
+    await db.connect();
+    const newClient = db.getClient();
+
+    // Should be empty after reset and reconnect
+    const afterReset = await newClient.invitation.findMany();
+    expect(afterReset).toEqual([]);
+  });
 });
+
+describe('MockPrismaClient (test mode)', () => {
+  beforeEach(async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    await resetDatabase();
+  });
+
+  it('should use mock client in test mode', async () => {
+    await db.connect();
+    const client = db.getClient();
+    // In test mode, the client should be a MockPrismaClient instance
+    // Since we're mocking @prisma/client, it's actually a mock object with the expected methods
+    expect(client).toBeDefined();
+    expect(client.$connect).toBeDefined();
+    expect(client.user).toBeDefined();
+    expect(client.invitation).toBeDefined();
+  });
+
+  it('should return empty arrays for invitation findMany', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitations = await client.invitation.findMany();
+    expect(invitations).toEqual([]);
+  });
+
+  it('should return null for invitation findUnique', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findUnique({ where: { id: '123' } });
+    expect(invitation).toBeNull();
+  });
+
+  it('should create invitation records with mock id', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.create({
+      data: { email: 'test@example.com', tokenHash: 'hash123', createdBy: 'user-1', expiresAt: new Date() }
+    });
+    expect(invitation.id).toBeDefined();
+    expect(invitation.email).toBe('test@example.com');
+    expect(invitation.revoked).toBe(false);
+  });
+
+  it('should handle invitation findFirst', async () => {
+    await db.connect();
+    const client = db.getClient();
+    const invitation = await client.invitation.findFirst({ where: { id: '123' } });
+    expect(invitation).toBeNull();
+  });
+});
+
 
